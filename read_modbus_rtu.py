@@ -47,13 +47,13 @@ def read_once(client: ModbusSerialClient, args: argparse.Namespace):
         result = client.read_holding_registers(
             address=args.register,
             count=args.count,
-            slave=args.slave_id,
+            unit=args.slave_id,
         )
     else:
         result = client.read_input_registers(
             address=args.register,
             count=args.count,
-            slave=args.slave_id,
+            unit=args.slave_id,
         )
 
     if result.isError():
