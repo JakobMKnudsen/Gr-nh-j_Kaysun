@@ -193,7 +193,7 @@ def main() -> int:
 
             modbus.unit_id = slave_id
             payload: Dict[str, object] = {}
-            payload["ts_epoch"] = int(time.time())
+            payload["_timestamp"] = int(time.time())
 
             for metric in metrics:
                 try:
