@@ -71,7 +71,6 @@ def main() -> int:
     )
 
     client = ModbusSerialClient(
-        method="rtu",
         port=args.port,
         baudrate=args.baudrate,
         bytesize=args.bytesize,
