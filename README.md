@@ -54,3 +54,32 @@ python read_modbus_rtu.py \
 - If you get timeout/CRC errors, verify baud/parity/stop bits and A/B wiring.
 - RS485 adapters often need proper GND reference between devices.
 - For stable device naming, prefer `/dev/serial/by-id/...` instead of `/dev/ttyUSB0`.
+
+## MQTT metrics sampler (`sample_heatpump_metrics.py`)
+
+This repository also contains a sampler that polls selected Kaysun registers and publishes JSON to MQTT.
+
+Run:
+
+```bash
+python sample_heatpump_metrics.py
+```
+
+Common environment variables:
+
+- `MODBUS_PORT`, `MODBUS_BAUDRATE`, `MODBUS_PARITY`, `MODBUS_STOPBITS`, `MODBUS_TIMEOUT`
+- `MODBUS_SLAVE_ID`, `UNIT_ADDRESS`, `MODBUS_FUNCTION` (`holding`/`input`)
+- `MQTT_HOST`, `MQTT_PORT`, `MQTT_TOPIC`, `MQTT_QOS`, `MQTT_RETAIN`
+- `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TLS`
+- `POLL_INTERVAL_SEC`, `DEBUG`
+
+Pressure metrics published by the sampler:
+
+- `refrigerant_pressure_bar` (register 271)
+- `paf_pressure_bar` (register 290)
+- `condenser_pressure_bar` (register 294)
+
+Pressure conversion behavior:
+
+- Register scaling is applied first (for these pressure registers, raw is multiplied by 10 to get kPa).
+- Then kPa is converted to bar (`bar = kPa / 100`).

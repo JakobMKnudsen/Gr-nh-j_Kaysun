@@ -27,6 +27,8 @@ class MetricDef:
     key: str
     address: int
     scale: float = 1.0
+    scale_as_multiplier: bool = False
+    kpa_to_bar: bool = False
     invalid_value: Optional[int] = None
     enum_map: Optional[Dict[int, str]] = None
 
@@ -55,10 +57,11 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
         MetricDef("fan_2_speed", u100(251)),
         MetricDef("fan_3_speed", u100(252)),
         MetricDef("water_pump_on", u100(261), enum_map={0: "off", 1: "on"}),
-        MetricDef("refrigerant_pressure_kpa", u100(271), scale=10.0, invalid_value=0),
+        MetricDef("refrigerant_pressure_bar", u100(271), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
         MetricDef("compressor_2_current_a", u100(280)),
         MetricDef("defrost_active", u100(282), enum_map={0: "off", 1: "on"}),
-        MetricDef("condenser_pressure_kpa", u100(294), scale=10.0, invalid_value=0),
+        MetricDef("paf_pressure_bar", u100(290), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True),
+        MetricDef("condenser_pressure_bar", u100(294), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
         MetricDef("invert_pump_running_percent", u200(2300), invalid_value=255),
         MetricDef("dsh_temp_c", u200(2301), invalid_value=255),
         MetricDef("ssh_temp_c", u200(2302), invalid_value=255),
@@ -106,10 +109,21 @@ def decode_metric(raw: int, definition: MetricDef):
     if definition.enum_map:
         return definition.enum_map.get(raw, f"unknown_{raw}")
 
-    if definition.scale != 1.0:
-        return round(raw / definition.scale, 3)
+    value = raw
 
-    return raw
+    if definition.scale != 1.0:
+        if definition.scale_as_multiplier:
+            value = value * definition.scale
+        else:
+            value = value / definition.scale
+
+    if definition.kpa_to_bar:
+        value = value / 100.0
+
+    if isinstance(value, float):
+        return round(value, 3)
+
+    return value
 
 
 def build_clients():
