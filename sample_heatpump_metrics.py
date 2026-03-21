@@ -241,9 +241,11 @@ def main() -> int:
             try:
                 odu_type_raw = read_register(modbus, function, odu_type_address)
                 payload["odu_type"] = ODU_TYPE_MAP.get(odu_type_raw, f"unknown_{odu_type_raw}")
+                payload["odu_type_numeric"] = odu_type_raw
             except Exception as exc:
                 logging.warning("Read failed for odu_type at %d: %s", odu_type_address, exc)
                 payload["odu_type"] = None
+                payload["odu_type_numeric"] = None
 
             for metric in metrics:
                 if metric.valid_odu_types is not None and (
@@ -257,6 +259,8 @@ def main() -> int:
                 try:
                     raw = read_register(modbus, function, metric.address)
                     payload[metric.key] = decode_metric(raw, metric)
+                    if metric.enum_map is not None:
+                        payload[f"{metric.key}_numeric"] = raw
                     if metric.kpa_to_bar:
                         if payload[metric.key] is None:
                             logging.info("%s raw=%s kpa=%s bar=%s", metric.key, raw, None, None)
@@ -272,6 +276,8 @@ def main() -> int:
                 except Exception as exc:
                     logging.warning("Read failed for %s at %d: %s", metric.key, metric.address, exc)
                     payload[metric.key] = None
+                    if metric.enum_map is not None:
+                        payload[f"{metric.key}_numeric"] = None
 
             body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
             info = mqtt_client.publish(mqtt_topic, body, qos=mqtt_qos, retain=mqtt_retain)
