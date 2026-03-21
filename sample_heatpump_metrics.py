@@ -75,8 +75,8 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
         MetricDef("taf1_temp_c", u100(291), scale=10.0, signed_16bit=True, invalid_value=255),
         MetricDef("taf2_temp_c", u100(296), scale=10.0, signed_16bit=True, invalid_value=255),
         MetricDef("tfin1_temp_c", u100(297), scale=10.0, signed_16bit=True, invalid_value=255),
-        MetricDef("tfin2_temp_c", u100(298), scale=10.0, signed_16bit=True, invalid_value=255),
-        MetricDef("tfin3_temp_c", u100(299), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tfin2_temp_c", u100(298), scale=10.0, signed_16bit=True, invalid_value=32767),
+        MetricDef("tfin3_temp_c", u100(299), scale=10.0, signed_16bit=True, invalid_value=32767),
         MetricDef("comp_frequency_hz", u100(248)),
         MetricDef("comp1_current_a", u100(249)),
         MetricDef("comp2_current_a", u100(280)),
@@ -267,8 +267,6 @@ def main() -> int:
                 payload["odu_type_numeric"] = odu_type_raw
             except Exception as exc:
                 logging.warning("Read failed for odu_type at %d: %s", odu_type_address, exc)
-                payload["odu_type"] = None
-                payload["odu_type_numeric"] = None
 
             for metric in metrics:
                 if metric.valid_odu_types is not None and (
@@ -281,26 +279,24 @@ def main() -> int:
                     )
                 try:
                     raw = read_register(modbus, function, metric.address)
-                    payload[metric.key] = decode_metric(raw, metric)
+                    decoded = decode_metric(raw, metric)
+                    if decoded is None:
+                        continue
+
+                    payload[metric.key] = decoded
                     if metric.enum_map is not None:
                         payload[f"{metric.key}_numeric"] = raw
                     if metric.kpa_to_bar:
-                        if payload[metric.key] is None:
-                            logging.info("%s raw=%s kpa=%s bar=%s", metric.key, raw, None, None)
-                        else:
-                            kpa = raw * metric.scale if metric.scale_as_multiplier else raw / metric.scale
-                            logging.info(
-                                "%s raw=%s kpa=%.3f bar=%.3f",
-                                metric.key,
-                                raw,
-                                float(kpa),
-                                float(payload[metric.key]),
-                            )
+                        kpa = raw * metric.scale if metric.scale_as_multiplier else raw / metric.scale
+                        logging.info(
+                            "%s raw=%s kpa=%.3f bar=%.3f",
+                            metric.key,
+                            raw,
+                            float(kpa),
+                            float(decoded),
+                        )
                 except Exception as exc:
                     logging.warning("Read failed for %s at %d: %s", metric.key, metric.address, exc)
-                    payload[metric.key] = None
-                    if metric.enum_map is not None:
-                        payload[f"{metric.key}_numeric"] = None
 
             body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
             info = mqtt_client.publish(mqtt_topic, body, qos=mqtt_qos, retain=mqtt_retain)
