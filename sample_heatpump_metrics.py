@@ -90,9 +90,9 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
         MetricDef("odu_model_kw", u100(281)),
         MetricDef("odu_software_version", u100(292)),
         MetricDef("hmi_software_version", u100(274)),
-        MetricDef("lp_pressure_bar", u100(271), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
+        MetricDef("hp_pressure_bar", u100(271), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
         MetricDef(
-            "hp_pressure_bar",
+            "cond_pressure_bar",
             u100(294),
             scale=10.0,
             scale_as_multiplier=True,
@@ -101,7 +101,7 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
             invalid_value=0,
         ),
         MetricDef(
-            "paf_pressure_bar",
+            "lp_pressure_bar",
             u100(290),
             scale=10.0,
             scale_as_multiplier=True,
