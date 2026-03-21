@@ -28,6 +28,7 @@ class MetricDef:
     address: int
     scale: float = 1.0
     scale_as_multiplier: bool = False
+    signed_16bit: bool = False
     kpa_to_bar: bool = False
     valid_odu_types: Optional[FrozenSet[int]] = None
     invalid_value: Optional[int] = None
@@ -59,23 +60,23 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
             u100(241),
             enum_map={1: "Standard", 2: "Silent", 3: "Super Silent", 4: "Night Silent 1", 5: "Night Silent 2", 6: "Night Silent 3", 7: "Night Silent 4"},
         ),
-        MetricDef("twi_temp_c", u100(244), invalid_value=255),
-        MetricDef("two_temp_c", u100(245), invalid_value=255),
-        MetricDef("tw_temp_c", u100(246), invalid_value=255),
-        MetricDef("t4_temp_c", u100(247), invalid_value=255),
-        MetricDef("t5_temp_c", u100(270), invalid_value=255),
-        MetricDef("t5s_set_temp_c", u100(242)),
-        MetricDef("tp1_discharge_temp_c", u100(266), invalid_value=255),
-        MetricDef("th_suction_temp_c", u100(267), invalid_value=255),
-        MetricDef("t3_temp_c", u100(268), invalid_value=255),
-        MetricDef("tz_temp_c", u100(269), invalid_value=255),
-        MetricDef("t6a_temp_c", u100(277), invalid_value=255),
-        MetricDef("t6b_temp_c", u100(295), invalid_value=255),
-        MetricDef("taf1_temp_c", u100(291), invalid_value=255),
-        MetricDef("taf2_temp_c", u100(296), invalid_value=255),
-        MetricDef("tfin1_temp_c", u100(297), invalid_value=255),
-        MetricDef("tfin2_temp_c", u100(298), invalid_value=255),
-        MetricDef("tfin3_temp_c", u100(299), invalid_value=255),
+        MetricDef("twi_temp_c", u100(244), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("two_temp_c", u100(245), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tw_temp_c", u100(246), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t4_temp_c", u100(247), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t5_temp_c", u100(270), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t5s_set_temp_c", u100(242), scale=10.0, signed_16bit=True),
+        MetricDef("tp1_discharge_temp_c", u100(266), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("th_suction_temp_c", u100(267), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t3_temp_c", u100(268), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tz_temp_c", u100(269), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t6a_temp_c", u100(277), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("t6b_temp_c", u100(295), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("taf1_temp_c", u100(291), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("taf2_temp_c", u100(296), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tfin1_temp_c", u100(297), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tfin2_temp_c", u100(298), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tfin3_temp_c", u100(299), scale=10.0, signed_16bit=True, invalid_value=255),
         MetricDef("comp_frequency_hz", u100(248)),
         MetricDef("comp1_current_a", u100(249)),
         MetricDef("comp2_current_a", u100(280)),
@@ -109,9 +110,9 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
             valid_odu_types=frozenset({ODU_TYPE_ONLY_COOL, ODU_TYPE_FREE_COOLING}),
         ),
         MetricDef("invert_pump_running_percent", u200(2300)),
-        MetricDef("tdsh_temp_c", u200(2301), invalid_value=255),
-        MetricDef("tssh_temp_c", u200(2302), invalid_value=255),
-        MetricDef("tcsh_temp_c", u200(2303), invalid_value=255),
+        MetricDef("tdsh_temp_c", u200(2301), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tssh_temp_c", u200(2302), scale=10.0, signed_16bit=True, invalid_value=255),
+        MetricDef("tcsh_temp_c", u200(2303), scale=10.0, signed_16bit=True, invalid_value=255),
     ]
 
 
@@ -156,6 +157,9 @@ def decode_metric(raw: int, definition: MetricDef):
         return definition.enum_map.get(raw, f"unknown_{raw}")
 
     value = raw
+
+    if definition.signed_16bit and value >= 0x8000:
+        value -= 0x10000
 
     if definition.scale != 1.0:
         if definition.scale_as_multiplier:
