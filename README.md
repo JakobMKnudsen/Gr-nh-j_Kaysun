@@ -72,6 +72,7 @@ Common environment variables:
 - `MQTT_HOST`, `MQTT_PORT`, `MQTT_TOPIC`, `MQTT_QOS`, `MQTT_RETAIN`
 - `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TLS`
 - `POLL_INTERVAL_SEC`, `DEBUG`
+- `PRESSURE_DEBUG_FIELDS` (optional, default `false`)
 
 Pressure metrics published by the sampler:
 
@@ -92,3 +93,14 @@ Pressure conversion behavior:
 - Then kPa is converted to bar (`bar = kPa / 100`).
 - Equivalent direct formula for these registers: `bar = raw * 0.1`.
 - Example: raw `180` -> `1800 kPa` -> `18.0 bar`.
+
+When `PRESSURE_DEBUG_FIELDS=true`, the payload also includes for each pressure metric:
+
+- `<metric_base>_raw` (raw register value)
+- `<metric_base>_kpa` (scaled kPa before bar conversion)
+
+Example for `refrigerant_pressure_bar`:
+
+- `refrigerant_pressure_raw`
+- `refrigerant_pressure_kpa`
+- `refrigerant_pressure_bar`

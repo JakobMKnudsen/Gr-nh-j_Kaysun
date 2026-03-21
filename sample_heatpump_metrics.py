@@ -138,23 +138,25 @@ def decode_metric(raw: int, definition: MetricDef):
 
     value = raw
 
-    if definition.kpa_to_bar:
-        if definition.scale != 1.0:
-            if definition.scale_as_multiplier:
-                value = value * definition.scale
-            else:
-                value = value / definition.scale
-        value = value / 100.0
-    elif definition.scale != 1.0:
+    if definition.scale != 1.0:
         if definition.scale_as_multiplier:
             value = value * definition.scale
         else:
             value = value / definition.scale
 
+    if definition.kpa_to_bar:
+        value = value / 100.0
+
     if isinstance(value, float):
         return round(value, 3)
 
     return value
+
+
+def pressure_debug_base_key(metric_key: str) -> str:
+    if metric_key.endswith("_bar"):
+        return metric_key[:-4]
+    return metric_key
 
 
 def build_clients():
@@ -202,6 +204,7 @@ def main() -> int:
     mqtt_topic = env_str("MQTT_TOPIC", "AAU/Groenhoej/HeatPump/metrics")
     mqtt_qos = env_int("MQTT_QOS", 0)
     mqtt_retain = env_bool("MQTT_RETAIN", False)
+    pressure_debug_fields = env_bool("PRESSURE_DEBUG_FIELDS", False)
 
     metrics = build_metrics(unit_address)
     odu_type_address = 287 + (unit_address * 100)
@@ -254,13 +257,30 @@ def main() -> int:
                     odu_type_raw is None or odu_type_raw not in metric.valid_odu_types
                 ):
                     payload[metric.key] = None
+                    if pressure_debug_fields and metric.kpa_to_bar:
+                        base = pressure_debug_base_key(metric.key)
+                        payload[f"{base}_raw"] = None
+                        payload[f"{base}_kpa"] = None
                     continue
                 try:
                     raw = read_register(modbus, function, metric.address)
                     payload[metric.key] = decode_metric(raw, metric)
+                    if pressure_debug_fields and metric.kpa_to_bar:
+                        base = pressure_debug_base_key(metric.key)
+                        if metric.invalid_value is not None and raw == metric.invalid_value:
+                            payload[f"{base}_raw"] = None
+                            payload[f"{base}_kpa"] = None
+                        else:
+                            kpa = raw * metric.scale if metric.scale_as_multiplier else raw / metric.scale
+                            payload[f"{base}_raw"] = raw
+                            payload[f"{base}_kpa"] = round(float(kpa), 3)
                 except Exception as exc:
                     logging.warning("Read failed for %s at %d: %s", metric.key, metric.address, exc)
                     payload[metric.key] = None
+                    if pressure_debug_fields and metric.kpa_to_bar:
+                        base = pressure_debug_base_key(metric.key)
+                        payload[f"{base}_raw"] = None
+                        payload[f"{base}_kpa"] = None
 
             body = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
             info = mqtt_client.publish(mqtt_topic, body, qos=mqtt_qos, retain=mqtt_retain)
