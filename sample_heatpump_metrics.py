@@ -14,7 +14,7 @@ import signal
 import sys
 import time
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, FrozenSet, Optional
 
 from dotenv import load_dotenv
 import paho.mqtt.client as mqtt
@@ -29,8 +29,20 @@ class MetricDef:
     scale: float = 1.0
     scale_as_multiplier: bool = False
     kpa_to_bar: bool = False
+    valid_odu_types: Optional[FrozenSet[int]] = None
     invalid_value: Optional[int] = None
     enum_map: Optional[Dict[int, str]] = None
+
+
+ODU_TYPE_NORMAL_HEAT_PUMP = 0
+ODU_TYPE_ONLY_COOL = 1
+ODU_TYPE_FREE_COOLING = 2
+
+ODU_TYPE_MAP = {
+    ODU_TYPE_NORMAL_HEAT_PUMP: "normal_heat_pump",
+    ODU_TYPE_ONLY_COOL: "only_cool",
+    ODU_TYPE_FREE_COOLING: "free_cooling",
+}
 
 
 def build_metrics(unit_address: int) -> list[MetricDef]:
@@ -60,8 +72,23 @@ def build_metrics(unit_address: int) -> list[MetricDef]:
         MetricDef("refrigerant_pressure_bar", u100(271), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
         MetricDef("compressor_2_current_a", u100(280)),
         MetricDef("defrost_active", u100(282), enum_map={0: "off", 1: "on"}),
-        MetricDef("paf_pressure_bar", u100(290), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True),
-        MetricDef("condenser_pressure_bar", u100(294), scale=10.0, scale_as_multiplier=True, kpa_to_bar=True, invalid_value=0),
+        MetricDef(
+            "paf_pressure_bar",
+            u100(290),
+            scale=10.0,
+            scale_as_multiplier=True,
+            kpa_to_bar=True,
+            valid_odu_types=frozenset({ODU_TYPE_ONLY_COOL, ODU_TYPE_FREE_COOLING}),
+        ),
+        MetricDef(
+            "condenser_pressure_bar",
+            u100(294),
+            scale=10.0,
+            scale_as_multiplier=True,
+            kpa_to_bar=True,
+            valid_odu_types=frozenset({ODU_TYPE_FREE_COOLING}),
+            invalid_value=0,
+        ),
         MetricDef("invert_pump_running_percent", u200(2300), invalid_value=255),
         MetricDef("dsh_temp_c", u200(2301), invalid_value=255),
         MetricDef("ssh_temp_c", u200(2302), invalid_value=255),
@@ -111,14 +138,18 @@ def decode_metric(raw: int, definition: MetricDef):
 
     value = raw
 
-    if definition.scale != 1.0:
+    if definition.kpa_to_bar:
+        if definition.scale != 1.0:
+            if definition.scale_as_multiplier:
+                value = value * definition.scale
+            else:
+                value = value / definition.scale
+        value = value / 100.0
+    elif definition.scale != 1.0:
         if definition.scale_as_multiplier:
             value = value * definition.scale
         else:
             value = value / definition.scale
-
-    if definition.kpa_to_bar:
-        value = value / 100.0
 
     if isinstance(value, float):
         return round(value, 3)
@@ -173,6 +204,7 @@ def main() -> int:
     mqtt_retain = env_bool("MQTT_RETAIN", False)
 
     metrics = build_metrics(unit_address)
+    odu_type_address = 287 + (unit_address * 100)
     modbus, mqtt_client = build_clients()
 
     stop = False
@@ -209,7 +241,20 @@ def main() -> int:
             payload: Dict[str, object] = {}
             payload["_timestamp"] = int(time.time())
 
+            odu_type_raw: Optional[int] = None
+            try:
+                odu_type_raw = read_register(modbus, function, odu_type_address)
+                payload["odu_type"] = ODU_TYPE_MAP.get(odu_type_raw, f"unknown_{odu_type_raw}")
+            except Exception as exc:
+                logging.warning("Read failed for odu_type at %d: %s", odu_type_address, exc)
+                payload["odu_type"] = None
+
             for metric in metrics:
+                if metric.valid_odu_types is not None and (
+                    odu_type_raw is None or odu_type_raw not in metric.valid_odu_types
+                ):
+                    payload[metric.key] = None
+                    continue
                 try:
                     raw = read_register(modbus, function, metric.address)
                     payload[metric.key] = decode_metric(raw, metric)

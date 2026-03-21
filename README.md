@@ -79,7 +79,16 @@ Pressure metrics published by the sampler:
 - `paf_pressure_bar` (register 290)
 - `condenser_pressure_bar` (register 294)
 
+Model validity for these pressure registers:
+
+- Register `271` (`refrigerant_pressure_bar`): valid on heat pump and only-cool/free-cooling models.
+- Register `290` (`paf_pressure_bar`): valid only on only-cool/free-cooling models.
+- Register `294` (`condenser_pressure_bar`): valid only on free-cooling models.
+- The sampler reads register `287` (`odu_type`) and sets unsupported pressure metrics to `null`.
+
 Pressure conversion behavior:
 
 - Register scaling is applied first (for these pressure registers, raw is multiplied by 10 to get kPa).
 - Then kPa is converted to bar (`bar = kPa / 100`).
+- Equivalent direct formula for these registers: `bar = raw * 0.1`.
+- Example: raw `180` -> `1800 kPa` -> `18.0 bar`.
